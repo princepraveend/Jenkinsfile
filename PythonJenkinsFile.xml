@@ -1,0 +1,69 @@
+pipeline {
+    agent any
+
+    environment {
+        REPO_URL   = "REPO_URL"
+        PYTHON_VER = "python3"
+        BRANCH     = "main"
+        RUN_TESTS  = "true"
+    }
+
+    stages {
+
+        stage('SCM Checkout') {
+            steps {
+                git branch: "${BRANCH}", url: "${REPO_URL}"
+            }
+        }
+
+        stage('Install Dependencies') {
+            steps {
+                script {
+                    sh """
+                        set -e
+                        ${PYTHON_VER} -m venv venv
+                        . venv/bin/activate
+                        pip install --upgrade pip
+                        pip install -r requirements.txt
+                    """
+                }
+            }
+        }
+
+        stage('Run Tests') {
+            when {
+                expression { env.RUN_TESTS == "true" }
+            }
+            steps {
+                script {
+                    sh """
+                        set -e
+                        . venv/bin/activate
+                        pytest --junitxml=reports/test-results.xml
+                    """
+                }
+            }
+        }
+
+        stage('Run Application') {
+            steps {
+                script {
+                    sh """
+                        set -e
+                        . venv/bin/activate
+                        timeout 60s python app.py || echo "Application stopped due to timeout"
+                    """
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "Pipeline executed successfully!"
+        }
+        failure {
+            echo "Pipeline execution failed!"
+        }
+    }
+}
